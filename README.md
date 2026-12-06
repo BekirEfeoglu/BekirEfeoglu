@@ -1,5 +1,7 @@
 ### Aktivite ve katkı serileri
 
+Bu grafikler `befeogluu` ve `BekirEfeoglu` hesaplarımdaki katkıları birlikte gösterir.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/BekirEfeoglu/BekirEfeoglu/refs/heads/output/dist/streak-dark.svg">
   <img src="https://raw.githubusercontent.com/BekirEfeoglu/BekirEfeoglu/refs/heads/output/dist/streak-light.svg" width="960" alt="Bekir Efeoğlu’nun toplam katkısı, güncel katkı serisi ve en uzun serisi">

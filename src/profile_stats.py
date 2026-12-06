@@ -2,11 +2,12 @@
 import argparse
 import math
 import os
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from generator import PALETTES, mock_calendar, query_user
+from generator import PALETTES, PROFILE_LOGINS, mock_calendar, query_user
 
 DAY = timedelta(days=1)
 MONTHS = "Oca Şub Mar Nis May Haz Tem Ağu Eyl Eki Kas Ara".split()
@@ -22,14 +23,14 @@ YEAR_QUERY = """query($login: String!, $from: DateTime!, $to: DateTime!) {
 }"""
 
 
-def fetch_history(token, now):
-    account = query_user(token, ACCOUNT_QUERY)
+def account_history(token, now, login):
+    account = query_user(token, ACCOUNT_QUERY, login=login)
     joined = date.fromisoformat(account["createdAt"][:10])
     counts = {}
     for year in sorted(set(account["contributionsCollection"]["contributionYears"]) | {now.year}):
         first = date(year, 1, 1)
         end = min(datetime(year, 12, 31, 23, 59, 59, tzinfo=timezone.utc), now)
-        user = query_user(token, YEAR_QUERY, **{"from": f"{first}T00:00:00Z", "to": end.isoformat()})
+        user = query_user(token, YEAR_QUERY, login=login, **{"from": f"{first}T00:00:00Z", "to": end.isoformat()})
         calendar = user["contributionsCollection"]["contributionCalendar"]
         if not calendar["weeks"]:
             raise ValueError(f"{year} için katkı takvimi alınamadı.")
@@ -42,6 +43,16 @@ def fetch_history(token, now):
                         raise ValueError(f"{day} için geçersiz katkı sayısı.")
                     counts[day] = count
     return counts, joined
+
+
+def fetch_history(token, now):
+    counts = Counter()
+    join_dates = []
+    for login in PROFILE_LOGINS:
+        daily_counts, joined = account_history(token, now, login)
+        counts.update(daily_counts)
+        join_dates.append(joined)
+    return counts, min(join_dates)
 
 
 def contribution_runs(counts, today):

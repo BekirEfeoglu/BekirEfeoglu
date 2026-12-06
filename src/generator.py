@@ -15,7 +15,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-USER = "BekirEfeoglu"
+PROFILE_LOGINS = ("BekirEfeoglu", "befeogluu")
 CYCLE = 26
 HOME = (68, 99)
 LEVELS = ("NONE", "FIRST_QUARTILE", "SECOND_QUARTILE", "THIRD_QUARTILE", "FOURTH_QUARTILE")
@@ -38,11 +38,7 @@ class Day:
     level: int
 
 
-def parse_weeks(weeks):
-    """Keep the newest 52 Sunday-aligned columns, including the current partial week."""
-    if not weeks:
-        raise ValueError("GitHub boş bir takvim döndürdü.")
-    first = max(date.fromisoformat(w["firstDay"]) for w in weeks) - timedelta(weeks=51)
+def account_cells(weeks, first):
     cells = {}
     for week in weeks:
         for item in week["contributionDays"]:
@@ -61,12 +57,29 @@ def parse_weeks(weeks):
     return cells
 
 
-def query_user(token, query, **variables):
+def parse_weeks(weeks, *other_calendars):
+    """Align all accounts to the same 52 Sundays and mill one pocket per UTC date."""
+    calendars = (weeks, *other_calendars)
+    if not all(calendars):
+        raise ValueError("GitHub boş bir takvim döndürdü.")
+    last_week = max(date.fromisoformat(w["firstDay"]) for calendar in calendars for w in calendar)
+    first = last_week - timedelta(weeks=51)
+    cells = {}
+    for calendar in calendars:
+        for position, day in account_cells(calendar, first).items():
+            previous = cells.get(position)
+            if previous:
+                day = Day(day.date, previous.count + day.count, max(previous.level, day.level))
+            cells[position] = day
+    return cells
+
+
+def query_user(token, query, *, login=PROFILE_LOGINS[0], **variables):
     if not token:
         raise ValueError("Canlı veri için GITHUB_TOKEN veya GH_PAT gerekli. Örnek veri için --mock kullanın.")
     request = urllib.request.Request(
         "https://api.github.com/graphql",
-        data=json.dumps({"query": query, "variables": {"login": USER, **variables}}).encode(),
+        data=json.dumps({"query": query, "variables": {"login": login, **variables}}).encode(),
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json",
                  "User-Agent": "cam-activity-svg"},
     )
@@ -83,14 +96,16 @@ def query_user(token, query, **variables):
                 raise ValueError("GitHub GraphQL bağlantısı kurulamadı.") from err
         time.sleep(2 ** attempt)
     if payload.get("errors") or not (payload.get("data") or {}).get("user"):
-        raise ValueError("GitHub katkı verisini döndürmedi. Hesap ve token erişimini kontrol edin.")
+        raise ValueError(f"GitHub {login} için katkı verisini döndürmedi. Hesap ve token erişimini kontrol edin.")
     return payload["data"]["user"]
 
 
 def fetch_calendar(token):
-    user = query_user(token, QUERY)
-    weeks = user["contributionsCollection"]["contributionCalendar"]["weeks"]
-    return parse_weeks(weeks)
+    calendars = []
+    for login in PROFILE_LOGINS:
+        user = query_user(token, QUERY, login=login)
+        calendars.append(user["contributionsCollection"]["contributionCalendar"]["weeks"])
+    return parse_weeks(*calendars)
 
 
 def mock_calendar():
