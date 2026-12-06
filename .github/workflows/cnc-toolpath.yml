@@ -1,0 +1,53 @@
+name: CNC Toolpath
+
+on:
+  schedule:
+    - cron: '0 0 * * *' # 03.00 Europe/Istanbul
+  workflow_dispatch:
+    inputs:
+      strategy:
+        description: Takım yolu stratejisi
+        type: choice
+        default: adaptive_contour
+        options:
+          - adaptive_contour
+          - zigzag
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cnc-toolpath-output
+  cancel-in-progress: false
+
+jobs:
+  mill:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Üreticiyi doğrula
+        run: python3 -m unittest discover -s tests -v
+
+      - name: GitHub katkılarından SVG üret
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_PAT: ${{ secrets.GH_PAT }}
+          STRATEGY: ${{ inputs.strategy || 'adaptive_contour' }}
+        run: python3 src/generator.py --strategy "$STRATEGY"
+
+      - name: SVG dosyalarını output dalına yayımla
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # A fresh index keeps source files out of the published snapshot.
+          export GIT_INDEX_FILE="$RUNNER_TEMP/cnc-output-index"
+          git read-tree --empty
+          git add --force -- dist/cnc-toolpath-dark.svg dist/cnc-toolpath-light.svg
+          snapshot=$(git write-tree)
+          commit=$(git commit-tree "$snapshot" -m 'CNC katkı grafiğini güncelle')
+          git push --force origin "$commit:refs/heads/output"

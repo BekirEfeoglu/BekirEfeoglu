@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>CNC takım yolu · Bekir Efeoğlu</title>
+  <style>
+    * { box-sizing: border-box }
+    :root { font-family: system-ui, sans-serif; font-synthesis: none }
+    body { margin: 0 }
+    main { --bg: #0c1014; --ink: #eff4f6; --muted: #a5b4c1; --line: #303b46;
+      --accent: #72e5cd; --field: #151c22; min-height: 100svh; background: var(--bg);
+      color: var(--ink); display: grid; place-items: center; padding: 42px clamp(16px, 5vw, 64px) }
+    main:has(#light:checked) { --bg: #f6f8fa; --ink: #192a39; --muted: #475b6d;
+      --line: #b7c5d0; --accent: #0969da; --field: #e8edf2 }
+    article { width: min(100%, 1060px); min-width: 0 }
+    header, footer, .controls { display: flex; align-items: center; justify-content: space-between;
+      gap: 16px; flex-wrap: wrap }
+    header { margin-bottom: 22px; align-items: flex-end }
+    .program, footer, label { font-family: "Cascadia Mono", Consolas, monospace }
+    .program { margin: 0 0 9px; color: var(--accent); font-size: 12px; letter-spacing: .07em }
+    h1 { font-size: clamp(25px, 4.8vw, 46px); letter-spacing: -.045em; margin: 0; line-height: 1.1 }
+    .controls { gap: 2px; border: 1px solid var(--line); border-radius: 5px; padding: 3px }
+    input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%) }
+    label { cursor: pointer; font-size: 13px; padding: 8px 14px; color: var(--muted); border-radius: 2px }
+    input:checked + label { background: var(--field); color: var(--ink); font-weight: 700 }
+    input:focus-visible + label, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+    figure { margin: 0; border: 1px solid var(--line); border-radius: 7px; overflow: hidden }
+    img { display: block; width: 100%; height: auto; aspect-ratio: 960 / 285 }
+    .light, main:has(#light:checked) .dark { display: none }
+    main:has(#light:checked) .light { display: block }
+    footer { color: var(--muted); font-size: 12px; margin-top: 14px }
+    a { color: var(--accent); text-underline-offset: 3px }
+  </style>
+</head>
+<body>
+<main>
+  <article aria-labelledby="heading">
+    <header>
+      <div><p class="program">CAM_ACTIVITY.MPF</p><h1 id="heading">Takım yolu önizlemesi</h1></div>
+      <div class="controls" role="radiogroup" aria-label="Grafik teması">
+        <input type="radio" id="dark" name="theme" checked><label for="dark">Koyu</label>
+        <input type="radio" id="light" name="theme"><label for="light">Açık</label>
+      </div>
+    </header>
+    <figure aria-label="CNC katkı grafiği">
+      <img class="dark" src="dist/cnc-toolpath-dark.svg" width="960" height="285" alt="Koyu şasi üzerinde katkı günlerini frezeleyen CNC takımı">
+      <img class="light" src="dist/cnc-toolpath-light.svg" width="960" height="285" alt="Açık alüminyum plaka üzerinde katkı günlerini frezeleyen CNC takımı">
+    </figure>
+    <footer>
+      <span>52 hafta × 7 gün &nbsp;·&nbsp; 26 sn</span>
+      <a class="dark" href="dist/cnc-toolpath-dark.svg">Koyu SVG’yi aç ↗</a>
+      <a class="light" href="dist/cnc-toolpath-light.svg">Açık SVG’yi aç ↗</a>
+    </footer>
+  </article>
+</main>
+</body>
+</html>
