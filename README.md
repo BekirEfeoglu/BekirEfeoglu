@@ -1,3 +1,15 @@
+### Aktivite ve katkı serileri
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/BekirEfeoglu/BekirEfeoglu/refs/heads/output/dist/streak-dark.svg">
+  <img src="https://raw.githubusercontent.com/BekirEfeoglu/BekirEfeoglu/refs/heads/output/dist/streak-light.svg" width="960" alt="Bekir Efeoğlu’nun toplam katkısı, güncel katkı serisi ve en uzun serisi">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/BekirEfeoglu/BekirEfeoglu/refs/heads/output/dist/activity-dark.svg">
+  <img src="https://raw.githubusercontent.com/BekirEfeoglu/BekirEfeoglu/refs/heads/output/dist/activity-light.svg" width="960" alt="Bekir Efeoğlu’nun son 31 gündeki günlük GitHub katkıları">
+</picture>
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/BekirEfeoglu/BekirEfeoglu/output/dist/cnc-toolpath-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/BekirEfeoglu/BekirEfeoglu/output/dist/cnc-toolpath-light.svg">

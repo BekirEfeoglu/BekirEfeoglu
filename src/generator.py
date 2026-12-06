@@ -61,12 +61,12 @@ def parse_weeks(weeks):
     return cells
 
 
-def fetch_calendar(token):
+def query_user(token, query, **variables):
     if not token:
         raise ValueError("Canlı veri için GITHUB_TOKEN veya GH_PAT gerekli. Örnek veri için --mock kullanın.")
     request = urllib.request.Request(
         "https://api.github.com/graphql",
-        data=json.dumps({"query": QUERY, "variables": {"login": USER}}).encode(),
+        data=json.dumps({"query": query, "variables": {"login": USER, **variables}}).encode(),
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json",
                  "User-Agent": "cam-activity-svg"},
     )
@@ -84,7 +84,12 @@ def fetch_calendar(token):
         time.sleep(2 ** attempt)
     if payload.get("errors") or not (payload.get("data") or {}).get("user"):
         raise ValueError("GitHub katkı verisini döndürmedi. Hesap ve token erişimini kontrol edin.")
-    weeks = payload["data"]["user"]["contributionsCollection"]["contributionCalendar"]["weeks"]
+    return payload["data"]["user"]
+
+
+def fetch_calendar(token):
+    user = query_user(token, QUERY)
+    weeks = user["contributionsCollection"]["contributionCalendar"]["weeks"]
     return parse_weeks(weeks)
 
 

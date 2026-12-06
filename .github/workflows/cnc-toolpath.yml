@@ -36,7 +36,9 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GH_PAT: ${{ secrets.GH_PAT }}
           STRATEGY: ${{ inputs.strategy || 'adaptive_contour' }}
-        run: python3 src/generator.py --strategy "$STRATEGY"
+        run: |
+          python3 src/generator.py --strategy "$STRATEGY"
+          python3 src/profile_stats.py
 
       - name: SVG dosyalarını output dalına yayımla
         shell: bash
@@ -48,6 +50,7 @@ jobs:
           export GIT_INDEX_FILE="$RUNNER_TEMP/cnc-output-index"
           git read-tree --empty
           git add --force -- dist/cnc-toolpath-dark.svg dist/cnc-toolpath-light.svg
+          git add --force -- dist/streak-{dark,light}.svg dist/activity-{dark,light}.svg
           snapshot=$(git write-tree)
           commit=$(git commit-tree "$snapshot" -m 'CNC katkı grafiğini güncelle')
           git push --force origin "$commit:refs/heads/output"
