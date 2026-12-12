@@ -14,6 +14,41 @@ NS = {"s": "http://www.w3.org/2000/svg"}
 
 
 class GeneratorTests(unittest.TestCase):
+    def test_equal_combined_counts_stay_the_same_color_after_milling(self):
+        from generator import Day, plan_cycle, render_svg
+
+        cells = {(0, 0): Day(date(2026, 1, 4), 30, 1), (0, 1): Day(date(2026, 1, 5), 30, 2),
+                 (0, 2): Day(date(2026, 1, 6), 80, 4)}
+        moves = plan_cycle(cells, "adaptive_contour")
+        for theme in ("dark", "light"):
+            tree = ET.fromstring(render_svg(cells, moves, theme, "adaptive_contour", "MOCK"))
+            stock = tree.findall(".//s:use[@href='#stock']", NS)
+            self.assertEqual(stock[0].get("fill"), stock[1].get("fill"))
+            self.assertNotEqual(stock[0].get("fill"), stock[2].get("fill"))
+            for node in stock:
+                opacity = node.find("s:animate[@attributeName='opacity']", NS)
+                self.assertEqual(float(opacity.get("values").split(";")[-1]), 1)
+            self.assertIn("prefers-reduced-motion", tree.find("s:style", NS).text)
+
+    def test_progress_reaches_100_only_when_the_last_cut_finishes(self):
+        from generator import Day, plan_cycle, render_svg
+
+        cells = {(0, 0): Day(date(2026, 1, 4), 999, 4), (0, 1): Day(date(2026, 1, 5), 1, 1)}
+        moves = plan_cycle(cells, "adaptive_contour")
+        tree = ET.fromstring(render_svg(cells, moves, "dark", "adaptive_contour", "MOCK"))
+        bar = tree.find(".//s:rect[@id='removed']/s:animate", NS)
+        times = [float(t) * 26 for t in bar.get("keyTimes").split(";")]
+        widths = list(map(float, bar.get("values").split(";")))
+        self.assertAlmostEqual(times[widths.index(max(widths))], max(m.end for m in moves if m.feed), places=4)
+
+    def test_single_contributing_day_does_not_stretch_one_cut_over_the_cycle(self):
+        from generator import Day, plan_cycle
+
+        moves = plan_cycle({(0, 0): Day(date(2026, 1, 4), 4, 1)}, "adaptive_contour")
+        cut = next(m for m in moves if m.feed)
+        self.assertLess(cut.end - cut.start, 1)
+        self.assertEqual(moves[-1].end, 26)
+
     def test_offline_cli_writes_two_standalone_images(self):
         for strategy in STRATEGIES:
             with self.subTest(strategy=strategy), tempfile.TemporaryDirectory() as folder:

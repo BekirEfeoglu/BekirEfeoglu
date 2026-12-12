@@ -1,26 +1,24 @@
-### Aktivite ve katkı serileri
-
-Bu grafikler `befeogluu` ve `BekirEfeoglu` hesaplarımdaki katkıları birlikte gösterir.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/BekirEfeoglu/BekirEfeoglu/refs/heads/output/dist/streak-dark.svg">
-  <img src="https://raw.githubusercontent.com/BekirEfeoglu/BekirEfeoglu/refs/heads/output/dist/streak-light.svg" width="960" alt="Bekir Efeoğlu’nun toplam katkısı, güncel katkı serisi ve en uzun serisi">
-</picture>
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/BekirEfeoglu/BekirEfeoglu/refs/heads/output/dist/activity-dark.svg">
-  <img src="https://raw.githubusercontent.com/BekirEfeoglu/BekirEfeoglu/refs/heads/output/dist/activity-light.svg" width="960" alt="Bekir Efeoğlu’nun son 31 gündeki günlük GitHub katkıları">
-</picture>
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/BekirEfeoglu/BekirEfeoglu/output/dist/cnc-toolpath-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/BekirEfeoglu/BekirEfeoglu/output/dist/cnc-toolpath-light.svg">
-  <img src="https://raw.githubusercontent.com/BekirEfeoglu/BekirEfeoglu/output/dist/cnc-toolpath-light.svg" width="960" alt="Bekir Efeoğlu’nun son 52 haftalık GitHub katkılarını gün gün işleyen CNC frezesi">
+  <img src="https://raw.githubusercontent.com/BekirEfeoglu/BekirEfeoglu/output/dist/cnc-toolpath-light.svg" width="960" alt="CNC frezesi, son 52 haftada katkı yaptığım günleri takvimde işliyor.">
 </picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/BekirEfeoglu/BekirEfeoglu/output/dist/streak-dark.svg">
+  <img src="https://raw.githubusercontent.com/BekirEfeoglu/BekirEfeoglu/output/dist/streak-light.svg" width="960" alt="Tüm zamanlardaki katkı sayım, güncel katkı serim ve en uzun serim">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/BekirEfeoglu/BekirEfeoglu/output/dist/activity-dark.svg">
+  <img src="https://raw.githubusercontent.com/BekirEfeoglu/BekirEfeoglu/output/dist/activity-light.svg" width="960" alt="Son 31 gündeki günlük katkılarım ve toplam katkı sayım">
+</picture>
+
+[`BekirEfeoglu`](https://github.com/BekirEfeoglu) ve [`befeogluu`](https://github.com/befeogluu) hesaplarımdaki katkıları gün gün topluyorum. İki hesaptan da katkı yaptığım günler seride bir gün sayılıyor.
 
 <!--
 Yerel önizleme (Python 3.10+):
   python src/generator.py --mock
+  python src/profile_stats.py --mock
   preview.html dosyasını bir tarayıcıda açın.
 Zikzak tarama:
   python src/generator.py --mock --strategy zigzag

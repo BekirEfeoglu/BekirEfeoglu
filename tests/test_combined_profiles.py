@@ -30,12 +30,31 @@ def calendar_reply(token, query, login="BekirEfeoglu", **bounds):
         day = date.fromisoformat(iso)
         sunday = day - timedelta(days=(day.weekday() + 1) % 7)
         weeks[sunday.isoformat()].append({"date": iso, "contributionCount": count, "contributionLevel": level})
-    return {"contributionsCollection": {"contributionCalendar": {"weeks": [
+    total = sum(d["contributionCount"] for days in weeks.values() for d in days)
+    return {"contributionsCollection": {"contributionCalendar": {"totalContributions": total, "weeks": [
         {"firstDay": start, "contributionDays": days} for start, days in weeks.items()
     ]}}}
 
 
 class CombinedProfileTests(unittest.TestCase):
+    def test_mismatched_github_total_rejects_calendar_and_history(self):
+        def inconsistent(*args, **kwargs):
+            reply = calendar_reply(*args, **kwargs)
+            if "createdAt" not in reply:
+                reply["contributionsCollection"]["contributionCalendar"]["totalContributions"] += 1
+            return reply
+
+        with patch("generator.query_user", side_effect=inconsistent), self.assertRaises(ValueError):
+            fetch_calendar(None)
+        with patch("profile_stats.query_user", side_effect=inconsistent), self.assertRaises(ValueError):
+            fetch_history(None, datetime(2026, 1, 3, tzinfo=timezone.utc))
+
+    def test_duplicate_day_in_one_account_cannot_silently_replace_history(self):
+        login = "befeogluu"
+        with patch.dict(DAYS, {login: DAYS[login] + [DAYS[login][0]]}), \
+                patch("profile_stats.query_user", side_effect=calendar_reply), self.assertRaises(ValueError):
+            fetch_history(None, datetime(2026, 1, 3, tzinfo=timezone.utc))
+
     @patch("generator.query_user", side_effect=calendar_reply)
     def test_cnc_merges_dates_across_differently_aligned_weeks(self, _query):
         cells = fetch_calendar(None)

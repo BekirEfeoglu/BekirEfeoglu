@@ -7,17 +7,16 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from generator import PALETTES, PROFILE_LOGINS, mock_calendar, query_user
+from generator import MONTHS, PALETTES, PROFILE_LOGINS, checked_weeks, mock_calendar, number, query_user
 
 DAY = timedelta(days=1)
-MONTHS = "Oca Şub Mar Nis May Haz Tem Ağu Eyl Eki Kas Ara".split()
 ACCOUNT_QUERY = """query($login: String!) {
   user(login: $login) { createdAt contributionsCollection { contributionYears } }
 }"""
 YEAR_QUERY = """query($login: String!, $from: DateTime!, $to: DateTime!) {
   user(login: $login) {
     contributionsCollection(from: $from, to: $to) {
-      contributionCalendar { weeks { contributionDays { date contributionCount } } }
+      contributionCalendar { totalContributions weeks { contributionDays { date contributionCount } } }
     }
   }
 }"""
@@ -31,17 +30,11 @@ def account_history(token, now, login):
         first = date(year, 1, 1)
         end = min(datetime(year, 12, 31, 23, 59, 59, tzinfo=timezone.utc), now)
         user = query_user(token, YEAR_QUERY, login=login, **{"from": f"{first}T00:00:00Z", "to": end.isoformat()})
-        calendar = user["contributionsCollection"]["contributionCalendar"]
-        if not calendar["weeks"]:
-            raise ValueError(f"{year} için katkı takvimi alınamadı.")
-        for week in calendar["weeks"]:
+        for week in checked_weeks(user):
             for item in week["contributionDays"]:
                 day = date.fromisoformat(item["date"])
                 if first <= day <= end.date():
-                    count = item["contributionCount"]
-                    if type(count) is not int or count < 0:
-                        raise ValueError(f"{day} için geçersiz katkı sayısı.")
-                    counts[day] = count
+                    counts[day] = item["contributionCount"]
     return counts, joined
 
 
@@ -95,18 +88,24 @@ def card(height, title, detail, p, content):
 def streak_svg(counts, joined, today, theme, mock=False):
     colors = PALETTES[theme]
     current, longest = contribution_runs(counts, today)
-    cards = [("Toplam katkı", f"{sum(counts.values()):,}".replace(",", "."), date_range(joined, today))]
+    cards = [("Toplam katkı", number(sum(counts.values())), date_range(joined, today))]
     for name, run in (("Güncel seri", current), ("En uzun seri", longest)):
         length = (run[1] - run[0]).days + 1 if run else 0
         cards.append((name, f"{length} gün", date_range(*run) if run else "—"))
-    parts = [f'<rect x="321" y="1" width="318" height="146" fill="{colors["panel"]}"/>',
-             f'<path d="M320 22v104m320-104v104" stroke="{colors["rim"]}"/>']
-    for i, (name, number, period) in enumerate(cards):
-        x = 160 + i * 320
-        parts.extend((label(x, 37, name, 19, colors["muted"], 600, "middle"),
-                      label(x, 89, number, 42, colors["accent" if i == 1 else "ink"], 720, "middle"),
-                      label(x, 122, period, 15, colors["muted"], anchor="middle")))
-    detail = " · ".join(f"{name}: {number}" for name, number, _ in cards)
+    icons = (
+        "M2 6L12 1L22 6L12 11Z M2 11L12 16L22 11 M2 16L12 21L22 16",
+        "M13 1L3 14H11L10 22L21 9H13Z",
+        "M6 3H18V9A6 6 0 0 1 6 9Z M6 5H2Q2 12 7 12 M18 5H22Q22 12 17 12 M12 15V21 M7 21H17",
+    )
+    parts = [f'<path d="M320 24v100m320-100v100" stroke="{colors["rim"]}"/>']
+    for i, (name, value, period) in enumerate(cards):
+        x = 30 + i * 320
+        parts.extend((f'<path d="{icons[i]}" transform="translate({x} 19)" fill="none" '
+                      f'stroke="{colors["accent"]}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>',
+                      label(x + 34, 37, name, 18, colors["muted"], 600),
+                      label(x, 89, value, 40, colors["accent" if i == 1 else "ink"], 700),
+                      label(x, 122, period, 16, colors["muted"])))
+    detail = " · ".join(f"{name} {value}" for name, value, _ in cards)
     return card(148, "GitHub katkı serileri", ("Örnek veri. " if mock else "") + detail, colors, parts)
 
 
@@ -115,12 +114,18 @@ def activity_svg(counts, today, theme, mock=False):
     days = [today - i * DAY for i in range(30, -1, -1)]
     values = [counts.get(d, 0) for d in days]
     # Four equally spaced integer ticks, rounded up to readable steps.
-    rough = max(1, max(values) / 3)
+    peak = max(values)
+    rough = max(1, peak / 3)
     unit = 10 ** math.floor(math.log10(rough))
     step = next(n * unit for n in (1, 2, 5, 10) if n * unit >= rough)
     left, right, top, base = 62, 928, 78, 212
-    parts = [label(29, 39, "Günlük katkılar", 24, colors["ink"], 650),
-             label(right, 37, date_range(days[0], today), 16, colors["muted"], anchor="end")]
+    total = number(sum(values))
+    parts = [label(29, 40, "Son 31 gün", 22, colors["ink"], 700),
+             label(186, 40, f"{total} katkı", 21, colors["accent"], 650),
+             label(right, 39, date_range(days[0], today), 16, colors["muted"], anchor="end"),
+             '<defs><linearGradient id="area" x2="0" y2="1">'
+             f'<stop stop-color="{colors["accent"]}" stop-opacity=".35"/>'
+             f'<stop offset="1" stop-color="{colors["accent"]}" stop-opacity=".02"/></linearGradient></defs>']
     for i in range(4):
         y = base - i * (base - top) / 3
         parts.extend((f'<path d="M{left} {y:.2f}H{right}" stroke="{colors["rim"]}" stroke-dasharray="3 5"/>',
@@ -128,15 +133,17 @@ def activity_svg(counts, today, theme, mock=False):
     points = [(left + i * (right - left) / 30, base - n * (base - top) / (3 * step))
               for i, n in enumerate(values)]
     line = "M" + " L".join(f"{x:.2f} {y:.2f}" for x, y in points)
-    parts.extend((f'<path d="{line}V{base}H{left}Z" fill="{colors["accent"]}" fill-opacity=".12"/>',
+    parts.extend((f'<path d="{line}V{base}H{left}Z" fill="url(#area)"/>',
                   f'<path d="{line}" fill="none" stroke="{colors["accent"]}" stroke-width="2.8" '
                   'stroke-linejoin="round" stroke-linecap="round"/>'))
     for i, (x, y) in enumerate(points):
-        parts.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="3" fill="{colors["accent"]}">'
+        radius = 5.5 if values[i] == peak and peak else 3.5
+        parts.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="{radius}" fill="{colors["accent"]}" '
+                     f'stroke="{colors["bg"]}" stroke-width="1.5">'
                      f'<title>{days[i]}: {values[i]} katkı</title></circle>')
         if i % 5 == 0:
             parts.append(label(round(x, 2), 238, day_label(days[i], False), 14, colors["muted"], anchor="middle"))
-    detail = f"Son 31 günde toplam {sum(values)} katkı."
+    detail = f"Son 31 günde toplam {total} katkı."
     return card(254, "Günlük GitHub katkıları", ("Örnek veri. " if mock else "") + detail, colors, parts)
 
 

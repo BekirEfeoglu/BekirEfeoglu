@@ -12,6 +12,15 @@ NS = {"s": "http://www.w3.org/2000/svg"}
 
 
 class ProfileStatsTests(unittest.TestCase):
+    def test_visible_activity_summary_excludes_the_day_before_the_window(self):
+        from profile_stats import activity_svg
+
+        last = date(2026, 1, 3)
+        counts = {last - timedelta(days=31): 500, last - timedelta(days=30): 301, last: 700}
+        doc = ET.fromstring(activity_svg(counts, last, "light"))
+        visible = " ".join(t.text or "" for t in doc.findall(".//s:text", NS))
+        self.assertIn("1.001 katkı", visible)
+
     def test_mock_cli_builds_four_cards(self):
         with tempfile.TemporaryDirectory() as temp:
             run = subprocess.run([sys.executable, str(ROOT / "src/profile_stats.py"),

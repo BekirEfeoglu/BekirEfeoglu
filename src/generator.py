@@ -16,6 +16,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 PROFILE_LOGINS = ("BekirEfeoglu", "befeogluu")
+MONTHS = "Oca Şub Mar Nis May Haz Tem Ağu Eyl Eki Kas Ara".split()
 CYCLE = 26
 HOME = (68, 99)
 LEVELS = ("NONE", "FIRST_QUARTILE", "SECOND_QUARTILE", "THIRD_QUARTILE", "FOURTH_QUARTILE")
@@ -24,6 +25,7 @@ QUERY = """query Activity($login: String!) {
   user(login: $login) {
     contributionsCollection {
       contributionCalendar {
+        totalContributions
         weeks { firstDay contributionDays { date contributionCount contributionLevel } }
       }
     }
@@ -100,11 +102,27 @@ def query_user(token, query, *, login=PROFILE_LOGINS[0], **variables):
     return payload["data"]["user"]
 
 
+def checked_weeks(user):
+    """Check the full GitHub response before trimming dates or merging accounts."""
+    calendar = user["contributionsCollection"]["contributionCalendar"]
+    weeks = calendar["weeks"]
+    counts = {}
+    for week in weeks:
+        for item in week["contributionDays"]:
+            day, count = item["date"], item["contributionCount"]
+            if day in counts or type(count) is not int or count < 0:
+                raise ValueError(f"{day} için yinelenen veya geçersiz katkı verisi.")
+            counts[day] = count
+    if not counts or sum(counts.values()) != calendar["totalContributions"]:
+        raise ValueError("Günlük katkılar GitHub toplamıyla uyuşmuyor veya takvim boş.")
+    return weeks
+
+
 def fetch_calendar(token):
     calendars = []
     for login in PROFILE_LOGINS:
         user = query_user(token, QUERY, login=login)
-        calendars.append(user["contributionsCollection"]["contributionCalendar"]["weeks"])
+        calendars.append(checked_weeks(user))
     return parse_weeks(*calendars)
 
 
@@ -203,7 +221,8 @@ def plan_cycle(cells, strategy):
     start, finish = 1.4, 24.4
     moves = [Move(0, start, HOME, HOME)]
     total = sum(leg[3] for leg in legs)
-    scale = (finish - start) / total
+    # Sparse calendars can finish early instead of spending seconds on one pocket.
+    scale = min((finish - start) / total, .04)
     for origin, dest, cell, weight in legs:
         end = start + weight * scale
         moves.append(Move(start, end, origin, dest, cell))
@@ -213,15 +232,17 @@ def plan_cycle(cells, strategy):
 
 
 PALETTES = {
-    "dark": dict(bg="#101419", panel="#1A2027", grid="#26303B", ink="#EFF4F6",
-                 muted="#A5B4C1", faint="#82939F", accent="#72E5CD", pocket="#141920",
-                 trace="#40505C", empty="#232D36", rim="#394753", spark="#FFE1A0",
-                 stock=("#0E4429", "#006D32", "#26A641", "#39D353")),
-    "light": dict(bg="#F6F8FA", panel="#FFFFFF", grid="#D0D7DE", ink="#192A39",
-                  muted="#475B6D", faint="#566C7A", accent="#0969DA", pocket="#E6EBF1",
-                  trace="#ADBBC7", empty="#EFF2F5", rim="#AFBCC8", spark="#B45216",
-                  stock=("#9BE9A8", "#40C463", "#30A14E", "#216E39")),
+    "dark": dict(bg="#0D1923", panel="#142633", grid="#213847", ink="#F2F8FA",
+                 muted="#AAC0CC", faint="#8DA9B9", accent="#56E6D1", empty="#233B49",
+                 rim="#304B5C", spark="#C7FFF6", stock=("#206665", "#189087", "#23C6AE", "#77F5D7")),
+    "light": dict(bg="#FFFFFF", panel="#F1F6F8", grid="#DCE7EC", ink="#122A37",
+                  muted="#436072", faint="#506F7D", accent="#00766B", empty="#D9E6EB",
+                  rim="#BDCFD8", spark="#FFFFFF", stock=("#8AD9CC", "#3AB9AC", "#009184", "#00584F")),
 }
+
+
+def number(n):
+    return f"{n:,}".replace(",", ".")
 
 
 def fraction(t):
@@ -250,10 +271,10 @@ def digit_readout(x, y, samples, ink):
     parts = []
     for i, char in enumerate(samples[0][1]):
         left = x + i * 8.5
-        if not char.isdigit():
+        if char in ".-":
             parts.append(f'<text x="{left}" y="{y}" fill="{ink}">{char}</text>')
             continue
-        changes = [(t, -17 * int(value[i])) for t, value in samples]
+        changes = [(t, -17 * "0123456789 ".index(value[i])) for t, value in samples]
         parts.append(f'<svg x="{left}" y="{y - 12}" width="9" height="16" overflow="hidden">'
                      f'<use href="#digits" y="{changes[0][1]}">{animate("y", changes)}</use></svg>')
     return "".join(parts)
@@ -285,169 +306,189 @@ def path(d, attrs):
 
 def definitions(p):
     return f"""<style>
-text{{font-family:'Cascadia Mono','JetBrains Mono',SFMono-Regular,Consolas,ui-monospace,monospace}}
+text{{font-family:system-ui,'Segoe UI',sans-serif;font-variant-numeric:tabular-nums}}
+.dro text,#digits text{{font-family:Consolas,'Liberation Mono',monospace}}
 .ink{{fill:{p['ink']}}}.muted{{fill:{p['muted']}}}.faint{{fill:{p['faint']}}}.accent{{fill:{p['accent']}}}
-.led{{animation:led 2s ease-in-out infinite}}@keyframes led{{0%,100%{{opacity:1}}50%{{opacity:.42}}}}
-.burst{{opacity:0;animation:chip {CYCLE}s linear infinite;transform-origin:0 0}}
-@keyframes chip{{0%{{opacity:1;transform:scale(.25)}}.28%{{opacity:1;transform:scale(.8)}}
-.85%{{opacity:0;transform:scale(1.5)}}100%{{opacity:0;transform:scale(1.5)}}}}
+.burst{{opacity:0;animation:chip {CYCLE}s ease-out infinite;transform-origin:0 0}}
+@keyframes chip{{0%{{opacity:0;transform:scale(.6)}}.15%{{opacity:.9}}
+.88%,100%{{opacity:0;transform:scale(1.55) rotate(24deg)}}}}
+.still{{display:none}}
+@media (prefers-reduced-motion:reduce){{
+  .motion,.burst{{display:none}}.still{{display:inline}}.cell{{opacity:1!important}}
+}}
 </style><defs>
+<linearGradient id="steel" x2="1" y2=".25">
+<stop stop-color="#516577"/><stop offset=".21" stop-color="#F3FBFF"/>
+<stop offset=".47" stop-color="#96ADBF"/><stop offset=".72" stop-color="#43586C"/>
+<stop offset=".9" stop-color="#D0E3EF"/><stop offset="1" stop-color="#6F8699"/></linearGradient>
+<radialGradient id="shine" cx=".35" cy=".25" r=".78">
+<stop stop-color="#FFFFFF"/><stop offset=".5" stop-color="#A2B9CC"/><stop offset="1" stop-color="#405369"/>
+</radialGradient>
+<radialGradient id="glow"><stop stop-color="#46FDE4" stop-opacity=".8"/>
+<stop offset="1" stop-color="#16DCC7" stop-opacity="0"/></radialGradient>
 <pattern id="blank" patternUnits="userSpaceOnUse" x="68" y="99" width="16" height="16">
-<rect width="12" height="12" rx="1.2" fill="{p['empty']}"/></pattern>
-<pattern id="toolmarks" patternUnits="userSpaceOnUse" x="68" y="99" width="16" height="16">
-<rect width="16" height="16" fill="{p['pocket']}"/>
-<path d="M-6 14Q-5 1 9 -2M-4 16Q-3 2 13 -1M-1 18Q0 4 16 0M3 19Q3 6 19 2M7 20Q7 9 20 5"
- fill="none" stroke="{p['trace']}" stroke-width=".7" opacity=".77"/></pattern>
-<g id="stock"><rect width="12" height="12" rx="1.2"/>
-<path d="M1 10.5V1H11" fill="none" stroke="#fff" opacity=".23" stroke-width=".8"/></g>
-<g id="bolt"><circle r="5.8" fill="{p['bg']}" stroke="{p['rim']}"/>
-<path d="M-2.7 0l1.35-2.34h2.7L2.7 0 1.35 2.34h-2.7z" fill="{p['grid']}" stroke="{p['faint']}" stroke-width=".65"/></g>
-<g id="swarf" fill="none" stroke-linecap="round"><path d="M4 -3q6 -6 7 -3t4 -2M-3 3q-5 4 -7 1t-5 2M2 4q-1 6 3 6"
- stroke="{p['accent']}" stroke-width="1.25"/><path d="M-4 -4l-3 -5M5 1l7 1M0 5l-2 5"
- stroke="{p['spark']}" stroke-width="1.35"/></g>
-<g id="flute"><path d="M.2 -.8C2 -3.2 1.4 -5.3 .5 -6.7C4.8 -6.4 6.9 -3.3 6.4 -.6L3.6 .5Z"
- fill="{p['ink']}" stroke="{p['bg']}" stroke-width=".65"/></g>
-<g id="digits" font-size="14" font-weight="650" fill="{p['ink']}">""" + "".join(
+<rect width="12" height="12" rx="2" fill="{p['empty']}"/></pattern>
+<g id="stock"><rect width="12" height="12" rx="2"/>
+<path d="M1 10V2Q1 1 2 1H10" fill="none" stroke="#fff" opacity=".24" stroke-width=".9"/>
+<path d="M2 11H10Q11 11 11 9" fill="none" stroke="#002834" opacity=".22"/></g>
+<g id="bolt"><circle r="5.8" fill="url(#steel)" stroke="{p['rim']}"/>
+<path d="M-2.7 0l1.35-2.34h2.7L2.7 0 1.35 2.34h-2.7z" fill="#263C4A"/></g>
+<g id="swarf" fill="none" stroke-linecap="round" stroke-width="1.55">
+<path d="M9 -8q5 -7 9 -5M-10 7q-3 6 -8 4M3 12l2 5" stroke="{p['accent']}"/>
+<path d="M-9 -9l-4 -5M12 4l6 3M-4 12l-2 3" stroke="{p['spark']}"/></g>
+<g id="flute"><path d="M0 -1C3 -4 2 -8 -1 -11C5 -12 10 -7 10 -2L4 1Z"
+ fill="url(#steel)" stroke="#253647" stroke-width=".8"/>
+<path d="M0 -10Q7 -10 9 -3L4 -4Z" fill="#EAFBFF" opacity=".62"/></g>
+<g id="digits" font-size="15" font-weight="650" fill="{p['ink']}">""" + "".join(
         f'<text y="{12 + i * 17}">{i}</text>' for i in range(10)
     ) + "</g></defs>"
 
 
-def controller(p, moves):
-    x_axis, y_axis = dro_samples(moves)
-    feed = [(m.start, int(m.feed)) for m in moves] + [(CYCLE, 0)]
-    mode = animate("opacity", feed)
-    rapid = animate("opacity", [(t, 1 - v) for t, v in feed])
+def controller(p, cells, moves):
+    total = sum(d.count for d in cells.values())
     parts = [
-        f'<path d="M0 57.5H960" stroke="{p["rim"]}"/>',
-        f'<g transform="translate(17 13)" fill="none" stroke="{p["accent"]}" stroke-width="1.5">'
-        '<path d="M0 7 12 0 24 7v15l-12 7L0 22zM5 10l7-4 7 4v9l-7 4-7-4zM12 6v8l7 5m-7-5-7 5"/></g>',
-        text_at(54, 25, "@BekirEfeoglu // CAM_ACTIVITY.MPF", size=15, color="ink", weight=700),
-        f'<circle class="led" cx="57" cy="42" r="3" fill="{p["accent"]}"/>',
-        text_at(66, 45, "CYCLE RUN", size=9, color="accent", weight=700),
-        text_at(132, 45, "AL-6061-T651", size=9.5),
-        text_at(225, 45, "T01 Ø8.0mm 4FL CARBIDE", size=9.5),
-        f'<path d="M425 12V46M548 16V42M664 16V42M774 12V46" stroke="{p["grid"]}"/>',
+        '<g transform="translate(38 31) rotate(32)">',
+        '<path fill="url(#steel)" d="M-10 -20H10V-10L6 -5V19H-6V-5L-10 -10Z"/>',
+        '<path d="M-10 -14H10M-6 -5H6M-6 5L6 -1M-6 12L6 6M-6 19L6 13" '
+        'fill="none" stroke="#243D50" stroke-width="2.5"/>',
+        f'<path d="M-10 -10H10" stroke="{p["accent"]}" stroke-width="3"/></g>',
+        text_at(71, 30, "Bekir Efeoğlu", size=22, color="ink", weight=700),
+        text_at(72, 50, "CNC katkı takvimi", size=13, weight=550),
+        text_at(935, 30, f"{number(total)} katkı", size=22, color="accent", weight=700, extra='text-anchor="end"'),
+        text_at(935, 50, "Son 52 hafta", size=13, extra='text-anchor="end"'),
+        '<g class="motion dro">',
+        path("M322 17V49M637 17V49", f'stroke="{p["rim"]}"'),
     ]
-    for x, axis in [(445, "X"), (559, "Y"), (680, "Z")]:
-        parts.append(text_at(x, 21, f"{axis} / mm", size=9, color="faint"))
-    parts += ['<g font-size="14" font-weight="650">', digit_readout(445, 41, x_axis, p["ink"]),
-              digit_readout(559, 41, y_axis, p["ink"]), '</g>']
-    for state, depth, label, opacity, anim in (
-        ("muted", "+5.00", "G00 RAPID", 1, rapid), ("accent", "-2.50", "G01 FEED", 0, mode)
-    ):
-        color = p[state]
-        parts += [f'<g opacity="{opacity}">{anim}', text_at(680, 41, depth, size=14, color="ink", weight=650),
-                  f'<rect x="801" y="17" width="139" height="27" rx="3" fill="{color}" fill-opacity=".09" '
-                  f'stroke="{color}" stroke-opacity=".65"/>',
-                  path("M813 25l5 5-5 5m6-10 5 5-5 5", f'fill="none" stroke="{color}" stroke-width="1.5"'),
-                  text_at(835, 35, label, size=12, color=state, weight=700), '</g>']
+    for x, axis, samples in zip((349, 453), "XY", dro_samples(moves)):
+        parts += [text_at(x, 26, axis + " / mm", size=11), digit_readout(x, 47, samples, p["ink"])]
+    parts.append(text_at(558, 26, "Z / mm", size=11))
+    for cutting, depth in ((False, "+5.00"), (True, "−2.50")):
+        state = [(m.start, int(m.feed == cutting)) for m in moves] + [(CYCLE, int(not cutting))]
+        parts += [f'<g opacity="{state[0][1]}">', animate("opacity", state),
+                  text_at(558, 47, depth, size=15, color="ink", weight=650), '</g>']
+    parts += ['</g><g class="still">', text_at(480, 37, "GitHub", size=15, extra='text-anchor="middle"'), '</g>']
     return "".join(parts)
 
 
 def plate(p, cells, strategy, source):
     days = sorted(d.date for d in cells.values())
-    span = f"{days[0]:%Y.%m.%d} — {days[-1]:%Y.%m.%d}" if days else "EMPTY"
+    span = f"{days[0]:%d.%m.%Y} – {days[-1]:%d.%m.%Y}" if days else "—"
+    mode = "Zikzak" if strategy == "zigzag" else "Adaptif kontur"
     parts = [
-        f'<rect x="16.5" y="65.5" width="927" height="160" rx="5" fill="{p["panel"]}" stroke="{p["rim"]}"/>',
-        text_at(46, 81, "G54", color="accent", weight=700),
-        text_at(80, 81, "XY  /  " + strategy.replace("_", " ").upper(), size=9, weight=650),
-        text_at(912, 81, f"{source}   /   {span}", size=9, extra='text-anchor="end"'),
-        f'<rect x="68" y="99" width="828" height="108" fill="url(#blank)"/>',
+        f'<rect x="16.5" y="65.5" width="927" height="171" rx="7" fill="{p["panel"]}" stroke="{p["rim"]}"/>',
+        text_at(68, 229, f"G54  /  {mode}  ·  T01  Ø8 mm", size=11, color="muted", weight=600),
+        text_at(896, 229, ("Örnek veri   ·   " if source == "MOCK" else "") + span,
+                size=11, extra='text-anchor="end"'),
     ]
+    if cells:
+        # Stop the last column at today so future days do not look like zeros.
+        last = max(cells)
+        parts.append(path(f"M68 99H{80 + 16 * last[0]}v{16 * last[1] + 12}h-12V207H68Z",
+                          'fill="url(#blank)"'))
     ticks = []
     for i in range(104):
         x = HOME[0] + i * 8
         ticks.append(f"M{x} 94v-{5 if i % 8 == 0 else 2}")
-    for i in range(14):
-        y = HOME[1] + i * 8
-        ticks.append(f"M63 {y}h-{5 if i % 2 == 0 else 2}")
-    parts += [path("".join(ticks), f'stroke="{p["faint"]}" stroke-width=".8"'),
-              path("M68 89v5h-5M64 99h8m-4-4v8", f'fill="none" stroke="{p["accent"]}"')]
-    for i in (0, 2, 4, 6):
-        parts.append(text_at(54, 102 + i * 16, str(-i * 8), size=8, extra='text-anchor="end"'))
-    for i in range(0, 52, 4):
-        parts.append(text_at(68 + 16 * i, 219, str(i * 8), size=8, color="faint"))
-    for x in (29, 931):
-        for y in (78, 213):
+    parts.append(path("".join(ticks), f'stroke="{p["faint"]}" stroke-width=".8"'))
+    for i, label in ((1, "Pzt"), (3, "Çar"), (5, "Cum")):
+        parts.append(text_at(57, 109 + i * 16, label, size=11, extra='text-anchor="end"'))
+    for i in range(52):
+        first = cells.get((i, 0))
+        if first and first.date.day <= 7:
+            parts.append(text_at(68 + 16 * i, 84, MONTHS[first.date.month - 1], size=12, weight=600))
+    for x in (31, 929):
+        for y in (80, 222):
             parts.append(f'<use href="#bolt" x="{x}" y="{y}"/>')
     return "".join(parts)
 
 
 def machining(p, cells, moves):
     hits = [m for m in moves if m.feed]
-    pockets, stock, chips = [], [], []
+    if not hits:
+        return ""
+    # Rank combined counts in this window. Tied days always get the same shade.
+    counts = sorted(cells[m.cell].count for m in hits)
+    stock, chips = [], []
     for m in hits:
         day = cells[m.cell]
         cx, cy = center(m.cell)
-        x, y = cx - 6, cy - 6
-        pockets.append(f"M{x} {y}h12v12h-12z")
-        vanish = animate("opacity", [(0, 1), (m.start, 0), (CYCLE, 0)])
-        stock.append(f'<use href="#stock" x="{x}" y="{y}" fill="{p["stock"][day.level - 1]}">{vanish}</use>')
-        dx, dy = m.origin
-        chips.append(f'<g transform="translate({dx} {dy}) rotate({(cx + cy) % 90})">'
+        shade = 4 * bisect.bisect_left(counts, day.count) // len(counts)
+        reveal = animate("opacity", [(0, .58), (m.start, .58), (m.end, 1), (CYCLE, 1)], linear=True)
+        stock.append(f'<use class="cell" href="#stock" x="{cx - 6}" y="{cy - 6}" fill="{p["stock"][shade]}">'
+                     f'<title>{day.date} · {day.count} katkı</title>{reveal}</use>')
+        chips.append(f'<g transform="translate({cx} {cy}) rotate({(cx + cy) % 90})">'
                      f'<use class="burst" href="#swarf" style="animation-delay:{m.start:.6f}s"/></g>')
-    parts = [path("".join(pockets), 'fill="url(#toolmarks)"') if pockets else "", *stock]
-    for feed, alpha, dash in ((False, ".34", ' stroke-dasharray="2 5"'), (True, ".58", "")):
-        trace = "".join(f"M{m.origin[0]} {m.origin[1]}L{m.dest[0]} {m.dest[1]}"
-                        for m in moves if m.feed == feed and m.origin != m.dest)
-        if trace:
-            parts.append(path(trace, f'fill="none" stroke="{p["accent"]}" opacity="{alpha}" stroke-width=".85"{dash}'))
-    locations = [(m.start, f"{m.origin[0]} {m.origin[1]}") for m in moves]
-    locations.append((CYCLE, f"{HOME[0]} {HOME[1]}"))
-    parts += chips + [f'<g id="cutter" transform="translate({HOME[0]} {HOME[1]})">',
-                      animate("transform", locations, linear=True, transform=True),
-                      f'<circle r="9.3" fill="{p["bg"]}" fill-opacity=".52" stroke="{p["accent"]}" stroke-width="1"/>',
-                      path("M-13 0h2m22 0h2M0-13v2m0 22v2", f'stroke="{p["accent"]}"'),
-                      '<g><animateTransform attributeName="transform" type="rotate" '
-                      'from="0" to="360" dur=".43s" repeatCount="indefinite"/>',
-                      *(f'<use href="#flute" transform="rotate({i})"/>' for i in range(0, 360, 90)),
-                      f'</g><circle r="1.65" fill="{p["accent"]}"/></g>']
-    return "".join(parts)
+
+    # A short dash follows the same distance and time samples as the cutter.
+    distance = 0
+    locations, offsets = [], []
+    for m in moves:
+        locations.append((m.start, f"{m.origin[0]} {m.origin[1]}"))
+        offsets.append((m.start, round(48 - distance, 2)))
+        distance += math.dist(m.origin, m.dest)
+    locations.append((CYCLE, locations[-1][1]))
+    offsets.append((CYCLE, offsets[-1][1]))
+    route = "M" + "L".join(point for _, point in locations)
+    visibility = [(0, 0), (moves[1].start, 1), (moves[-1].start, 0), (CYCLE, 0)]
+    return "".join([
+        *stock, '<g class="motion">', *chips,
+        '<g opacity="0">', animate("opacity", visibility),
+        f'<path d="{route}" fill="none" stroke="{p["accent"]}" stroke-width="2.5" '
+        f'stroke-linecap="round" stroke-dasharray="48 {math.ceil(distance) + 48}">',
+        animate("stroke-dashoffset", offsets, linear=True), '</path></g>',
+        f'<g id="cutter" transform="translate({HOME[0]} {HOME[1]})">',
+        animate("transform", locations, linear=True, transform=True),
+        '<circle r="24" fill="url(#glow)"/>',
+        '<circle cy="2" r="14" fill="#001C28" opacity=".45"/>',
+        '<circle r="13" fill="url(#shine)" stroke="#173744"/>',
+        '<circle r="11" fill="#203747" stroke="#D6EBF7" stroke-width=".7"/>',
+        '<g><animateTransform attributeName="transform" type="rotate" '
+        'from="0" to="360" dur=".8s" repeatCount="indefinite"/>',
+        *(f'<use href="#flute" transform="rotate({i})"/>' for i in range(0, 360, 90)),
+        '</g><circle r="3.5" fill="url(#shine)" stroke="#162C3D"/>',
+        '<circle r="1.45" fill="#132D3D"/>',
+        path("M-18 0h4m28 0h4M0-18v4m0 28v4", f'stroke="{p["accent"]}" stroke-width="1.8"'),
+        '</g></g>',
+    ])
 
 
 def footer(p, cells, moves):
     total = sum(d.count for d in cells.values())
-    removed, progress, load = 0, [(0, 0)], []
+    active = sum(d.count > 0 for d in cells.values())
+    removed, progress = 0, [(0, 0)]
     for m in moves:
         if m.feed:
-            day = cells[m.cell]
-            removed += day.count
-            progress.append((m.start, round(100 * removed / total)))
-            load.append((m.start, 18 + day.level * 16))
-        else:
-            load.append((m.start, 8 if m.origin != m.dest else 0))
+            removed += cells[m.cell].count
+            progress.append((m.end, 100 * removed // total))
     progress.append((CYCLE, progress[-1][1]))
-    load.append((CYCLE, 0))
-    parts = []
-    for x, width, label, channel, ident in ((23, 236, "MATERIAL REMOVED", progress, "removed"),
-                                             (312, 163, "SPINDLE LOAD (%)", load, "load")):
-        parts += [text_at(x, 245, label, size=9.5, weight=650),
-                  f'<rect x="{x}" y="255" width="{width}" height="8" rx="1" fill="{p["grid"]}"/>',
-                  f'<rect id="{ident}" x="{x}" y="255" width="0" height="8" rx="1" fill="{p["accent"]}">',
-                  animate("width", [(t, round(v * width / 100, 2)) for t, v in channel]), '</rect>']
-        cuts = "".join(f"M{v} 255v8" for v in range(x + 7, x + width, 7))
-        parts.append(path(cuts, f'stroke="{p["bg"]}" stroke-width="2"'))
-    parts += [f'<g font-size="14" font-weight="650">', digit_readout(263, 264, [(t, f"{v:03}") for t, v in progress], p["ink"]),
-              text_at(290, 264, "%", size=10), digit_readout(482, 264, [(t, f"{v:02}") for t, v in load], p["ink"]),
-              text_at(502, 264, "%", size=10), '</g>',
-              path("M534 237v31M711 237v31", f'stroke="{p["grid"]}"'),
-              text_at(551, 245, "CONTRIBUTIONS", size=9.5, weight=650),
-              text_at(551, 265, f"{total:,}", size=16, color="ink", weight=700),
-              text_at(729, 245, "SPINDLE / FEED", size=9.5, weight=650),
-              text_at(729, 264, "S18000 RPM | F2400 mm/min", size=12, color="ink", weight=650)]
+    parts = [
+        text_at(27, 261, f"{active} aktif gün", size=16, color="ink", weight=650),
+        '<g class="motion dro">',
+        text_at(208, 261, "Kesim", size=14, weight=600),
+        f'<rect x="268" y="251" width="300" height="9" rx="4.5" fill="{p["grid"]}"/>',
+        f'<rect id="removed" x="268" y="251" width="0" height="9" rx="4.5" fill="{p["accent"]}">',
+        animate("width", [(t, v * 3) for t, v in progress]), '</rect>',
+        text_at(583, 261, "%", size=14, weight=650),
+        digit_readout(594, 261, [(t, f"{v:<3}") for t, v in progress], p["ink"]), '</g>',
+        text_at(757, 260, "Az", size=13, weight=550),
+        text_at(909, 260, "Çok", size=13, weight=550),
+    ]
+    for i, color in enumerate((p["empty"], *p["stock"])):
+        parts.append(f'<rect x="{789 + i * 23}" y="248" width="15" height="15" rx="3" fill="{color}"/>')
     return "".join(parts)
 
 
 def render_svg(cells, moves, theme, strategy, source):
     p = PALETTES[theme]
+    mode = "zikzak" if strategy == "zigzag" else "adaptif kontur"
     return "\n".join([
         '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="285" viewBox="0 0 960 285" '
         'role="img" aria-labelledby="title desc">',
-        '<title id="title">Bekir Efeoğlu · CNC contribution calendar</title>',
-        f'<desc id="desc">52 weeks of GitHub activity. {sum(d.count for d in cells.values())} contributions. '
-        f'Four-flute end mill, {strategy.replace("_", " ")}. A 26-second machining cycle. {source}.</desc>',
-        definitions(p), f'<rect width="960" height="285" rx="7" fill="{p["bg"]}"/>',
-        controller(p, moves), plate(p, cells, strategy, source),
+        '<title id="title">Bekir Efeoğlu · CNC katkı takvimi</title>',
+        f'<desc id="desc">Son 52 haftada {number(sum(d.count for d in cells.values()))} katkı. '
+        f'Dört ağızlı freze, {mode}, {CYCLE} saniye. {source}.</desc>',
+        definitions(p), f'<rect x=".5" y=".5" width="959" height="284" rx="10" fill="{p["bg"]}" stroke="{p["rim"]}"/>',
+        controller(p, cells, moves), plate(p, cells, strategy, source),
         machining(p, cells, moves), footer(p, cells, moves), '</svg>\n',
     ])
 
