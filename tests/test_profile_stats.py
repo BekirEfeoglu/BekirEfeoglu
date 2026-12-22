@@ -64,3 +64,14 @@ class ProfileStatsTests(unittest.TestCase):
             self.assertEqual(points[0].text, f"{first}: {data.get(first, 0)} katkı")
             self.assertEqual(points[-1].text, f"{last}: {data.get(last, 0)} katkı")
             self.assertTrue(all("800 katkı" not in p.text for p in points))
+
+    def test_busiest_day_fills_at_least_two_thirds_of_the_chart(self):
+        from profile_stats import activity_svg
+
+        today = date(2026, 1, 3)
+        for peak in range(2, 700):
+            chart = ET.fromstring(activity_svg({today: peak}, today, "dark"))
+            ticks = [int(t.text) for t in chart.findall(".//s:text[@x='47']", NS)]
+            self.assertEqual(ticks, [i * ticks[1] for i in range(4)])
+            self.assertLessEqual(peak, ticks[-1])
+            self.assertGreaterEqual(peak / ticks[-1], 2 / 3, f"peak {peak}, axis {ticks}")

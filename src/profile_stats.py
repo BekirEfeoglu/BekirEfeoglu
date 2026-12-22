@@ -117,7 +117,7 @@ def activity_svg(counts, today, theme, mock=False):
     peak = max(values)
     rough = max(1, peak / 3)
     unit = 10 ** math.floor(math.log10(rough))
-    step = next(n * unit for n in (1, 2, 5, 10) if n * unit >= rough)
+    step = next(s for n in (10, 15, 20, 30, 40, 50, 60, 80, 100) if (s := n * unit // 10) >= rough)
     left, right, top, base = 62, 928, 78, 212
     total = number(sum(values))
     parts = [label(29, 40, "Son 31 gün", 22, colors["ink"], 700),
