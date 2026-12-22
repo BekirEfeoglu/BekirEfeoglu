@@ -2,7 +2,8 @@ name: CNC Toolpath
 
 on:
   schedule:
-    - cron: '0 0 * * *' # 03.00 Europe/Istanbul
+    # 07.17, 12.17, 17.17, 22.17 Europe/Istanbul. GitHub delays runs at the start of the hour.
+    - cron: '17 4,9,14,19 * * *'
   workflow_dispatch:
     inputs:
       strategy:

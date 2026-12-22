@@ -16,6 +16,8 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 PROFILE_LOGINS = ("BekirEfeoglu", "befeogluu")
+# Türkiye is UTC+3 all year since 2016. A fixed offset needs no tzdata package on Windows.
+TURKEY = timezone(timedelta(hours=3))
 MONTHS = "Oca Şub Mar Nis May Haz Tem Ağu Eyl Eki Kas Ara".split()
 CYCLE = 26
 HOME = (68, 99)
@@ -60,7 +62,7 @@ def account_cells(weeks, first):
 
 
 def parse_weeks(weeks, *other_calendars):
-    """Align all accounts to the same 52 Sundays and mill one pocket per UTC date."""
+    """Align all accounts to the same 52 Sundays and mill one pocket per Turkish date."""
     calendars = (weeks, *other_calendars)
     if not all(calendars):
         raise ValueError("GitHub boş bir takvim döndürdü.")
@@ -83,7 +85,7 @@ def query_user(token, query, *, login=PROFILE_LOGINS[0], **variables):
         "https://api.github.com/graphql",
         data=json.dumps({"query": query, "variables": {"login": login, **variables}}).encode(),
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json",
-                 "User-Agent": "cam-activity-svg"},
+                 "User-Agent": "cam-activity-svg", "Time-Zone": "Europe/Istanbul"},
     )
     for attempt in range(3):
         try:
@@ -127,7 +129,7 @@ def fetch_calendar(token):
 
 
 def mock_calendar():
-    today = datetime.now(timezone.utc).date()
+    today = datetime.now(TURKEY).date()
     sunday = today - timedelta(days=(today.weekday() + 1) % 7, weeks=51)
     rng = random.Random(6061)
     cells = {}

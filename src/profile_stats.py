@@ -3,11 +3,11 @@ import argparse
 import math
 import os
 from collections import Counter
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from xml.sax.saxutils import escape
 
-from generator import MONTHS, PALETTES, PROFILE_LOGINS, checked_weeks, mock_calendar, number, query_user
+from generator import MONTHS, PALETTES, PROFILE_LOGINS, TURKEY, checked_weeks, mock_calendar, number, query_user
 
 DAY = timedelta(days=1)
 ACCOUNT_QUERY = """query($login: String!) {
@@ -27,13 +27,13 @@ def account_history(token, now, login):
     joined = date.fromisoformat(account["createdAt"][:10])
     counts = {}
     for year in sorted(set(account["contributionsCollection"]["contributionYears"]) | {now.year}):
-        first = date(year, 1, 1)
-        end = min(datetime(year, 12, 31, 23, 59, 59, tzinfo=timezone.utc), now)
-        user = query_user(token, YEAR_QUERY, login=login, **{"from": f"{first}T00:00:00Z", "to": end.isoformat()})
+        first = datetime(year, 1, 1, tzinfo=TURKEY)
+        end = min(datetime(year, 12, 31, 23, 59, 59, tzinfo=TURKEY), now)
+        user = query_user(token, YEAR_QUERY, login=login, **{"from": first.isoformat(), "to": end.isoformat()})
         for week in checked_weeks(user):
             for item in week["contributionDays"]:
                 day = date.fromisoformat(item["date"])
-                if first <= day <= end.date():
+                if first.date() <= day <= end.date():
                     counts[day] = item["contributionCount"]
     return counts, joined
 
@@ -49,7 +49,7 @@ def fetch_history(token, now):
 
 
 def contribution_runs(counts, today):
-    """Use UTC calendar days. An unfinished day does not break yesterday's streak."""
+    """Use Turkish calendar days. An unfinished day does not break yesterday's streak."""
     current = longest = None
     for day in sorted(d for d, count in counts.items() if count > 0 and d <= today):
         start = current[0] if current and day - current[1] == DAY else day
@@ -152,7 +152,7 @@ def main():
     parser.add_argument("--mock", action="store_true", help="Use offline sample contributions")
     parser.add_argument("--out-dir", type=Path, default=Path("dist"))
     args = parser.parse_args()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(TURKEY)
     try:
         if args.mock:
             counts = {day.date: day.count for day in mock_calendar().values()}
